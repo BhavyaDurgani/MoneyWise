@@ -8,44 +8,42 @@ export default async function ProfilePage() {
   return (
     <AppShell userName={user.name} userEmail={user.email}>
       <div className="max-w-2xl space-y-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#244B3B]">
-            Account Profile
+        <div className="border-b border-[var(--mw-border)] pb-4">
+          <p className="text-[10px] font-mono-num uppercase tracking-[0.16em] text-[var(--mw-growth)]">
+            Account Record
           </p>
-          <h1 className="mt-1 font-editorial text-3xl font-semibold text-[#252D28]">
-            Learner Settings
-          </h1>
+          <h1 className="mt-1 font-display text-4xl text-[var(--mw-text)]">Learner Profile</h1>
         </div>
 
-        <div className="rounded-2xl border border-[#E3E0D6] bg-[#FFFEFA] p-6 space-y-4">
-          <div>
-            <p className="text-xs text-[#747A70]">Full Name</p>
-            <p className="mt-0.5 text-sm font-semibold text-[#252D28]">
-              {user.name}
-            </p>
+        <dl className="rounded-[24px] border border-[var(--mw-border)] bg-[var(--mw-card)] divide-y divide-[var(--mw-border)]">
+          <div className="p-5 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt className="text-[11px] font-mono-num uppercase tracking-wider text-[var(--mw-muted)]">
+              Full Name
+            </dt>
+            <dd className="text-sm font-semibold text-[var(--mw-text)]">{user.name}</dd>
           </div>
-          <div className="border-t border-[#E3E0D6] pt-4">
-            <p className="text-xs text-[#747A70]">Email Address</p>
-            <p className="mt-0.5 text-sm font-semibold text-[#252D28]">
-              {user.email}
-            </p>
+          <div className="p-5 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt className="text-[11px] font-mono-num uppercase tracking-wider text-[var(--mw-muted)]">
+              Email Address
+            </dt>
+            <dd className="text-sm font-mono-num text-[var(--mw-text)]">{user.email}</dd>
           </div>
-          <div className="border-t border-[#E3E0D6] pt-4">
-            <p className="text-xs text-[#747A70]">Member Since</p>
-            <p className="mt-0.5 text-sm font-semibold text-[#252D28]">
-              {formatDate(user.createdAt)}
-            </p>
+          <div className="p-5 flex flex-col sm:flex-row sm:justify-between gap-1">
+            <dt className="text-[11px] font-mono-num uppercase tracking-wider text-[var(--mw-muted)]">
+              Member Since
+            </dt>
+            <dd className="text-sm font-mono-num text-[var(--mw-text)]">{formatDate(user.createdAt)}</dd>
           </div>
-        </div>
+        </dl>
 
-        <div className="rounded-2xl border border-[#E3E0D6] bg-[#EDEAE1]/60 p-6">
-          <h2 className="text-sm font-semibold text-[#252D28]">
-            Educational Simulation Notice
-          </h2>
-          <p className="mt-1.5 text-xs leading-relaxed text-[#747A70]">
-            MoneyWise stores only your learning profile, simulated story
-            decisions, and educational scores in PostgreSQL. We never collect
-            real banking details, card numbers, or payment credentials.
+        <div className="rounded-2xl border border-[var(--mw-caution)]/35 bg-[var(--mw-caution-soft)] p-5">
+          <p className="text-[10px] font-mono-num uppercase tracking-wider font-semibold text-[var(--mw-caution)]">
+            Education Only Notice
+          </p>
+          <p className="mt-1.5 text-xs leading-relaxed text-[var(--mw-text-soft)]">
+            MoneyWise stores only your learning profile, simulated story choices,
+            and educational scores. No real bank credentials, cards, or payment
+            details are ever collected.
           </p>
         </div>
       </div>

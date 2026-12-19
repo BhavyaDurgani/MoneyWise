@@ -9,6 +9,9 @@ export const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export type SafeUser = Omit<User, "passwordHash">;
 
+/**
+ * Signs a raw session ID using HMAC-SHA256 (`<sessionId>.<hexSignature>`).
+ */
 export function signSessionId(sessionId: string): string {
   const secret = getSessionSecret();
   const signature = crypto

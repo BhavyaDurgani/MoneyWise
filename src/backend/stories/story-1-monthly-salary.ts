@@ -1,52 +1,62 @@
 import {
+  calculateDefaultConsequences,
   calculateLoanEmi,
   calculateSavingsGrowth,
 } from "@/backend/finance/calculations";
 import type { StoryDefinition } from "./types";
 
+const MONTHLY_SURPLUS = 9000; // ₹20,000 salary - ₹11,000 fixed essentials
+
 export const storyMonthlySalary: StoryDefinition = {
   meta: {
     slug: "the-monthly-salary",
+    chapterCode: "CH.01",
     title: "The Monthly Salary",
-    subtitle: "Balancing everyday lifestyle with your first steady paycheck",
+    subtitle: "Turning a ₹9,000 monthly surplus into resilience instead of EMI drag",
     description:
-      "Manage a ₹20,000 monthly salary across rent, food, transport, weekend plans, and an unexpected phone repair over a 6-month horizon.",
-    category: "Budgeting & Savings",
+      "Manage Aarav's first ₹20,000 paycheck (₹11,000 essentials, ₹9,000 surplus) across lifestyle spending, a gadget EMI temptation, a sudden phone repair, and a 6-month savings habit.",
+    category: "Surplus & Savings",
     difficulty: "Beginner",
-    estimatedDuration: "5 mins",
+    estimatedDuration: "4 mins",
     characterName: "Aarav",
-    characterRole: "Junior Operations Associate (First Job)",
-    initialBalance: 9000,
+    characterRole: "Junior Operations Associate · First Job",
+    coreConcepts: ["Surplus", "Interest", "EMI", "Default"],
+    initialBalance: 9000, // Month 1 surplus in bank checking
     initialSavings: 0,
     initialDebt: 0,
     initialSetupItems: [
       { label: "Monthly Salary", amount: 20000, type: "income" },
-      { label: "Rent", amount: 5000, type: "expense" },
+      { label: "Rent & Utilities", amount: 5000, type: "expense" },
       { label: "Food & Groceries", amount: 3000, type: "expense" },
-      { label: "Transport", amount: 1000, type: "expense" },
-      { label: "Other Essentials", amount: 2000, type: "expense" },
+      { label: "Transport & Essentials", amount: 3000, type: "expense" },
+      { label: "Month 1 Surplus Ready", amount: 9000, type: "asset" },
     ],
     learningObjectives: [
-      "Separating fixed essentials from flexible surplus",
-      "Building a dedicated emergency buffer before lifestyle upgrades",
-      "Understanding how consistent monthly saving compounds over time",
-      "Comparing cash buffers against high-cost short-term borrowing",
+      "Separating fixed essentials (₹11,000) from flexible surplus (₹9,000)",
+      "Paying yourself first before discretionary spending erodes the surplus",
+      "Comparing 6% p.a. savings compounding against 18%–24% p.a. borrowing costs",
+      "Absorbing sudden repairs from cash reserves instead of reactive loans",
     ],
     assumptions: [
       {
-        label: "Simulated Savings Interest",
-        value: "6.0% p.a. (compounded monthly)",
-        note: "Educational assumption for recurring savings deposits.",
+        label: "Simulated Savings Return",
+        value: "6.0% p.a. (monthly compounding)",
+        note: "Example rate for an accessible recurring/emergency savings account.",
       },
       {
-        label: "Simulated Credit/BNPL Interest",
+        label: "Simulated Gadget EMI Rate",
         value: "18.0% p.a. over 6 months",
-        note: "Example rate used to illustrate financing costs.",
+        note: "Example consumer-credit financing rate for electronics.",
       },
       {
-        label: "Disclaimer",
-        value: "Educational Simulation Only",
-        note: "Real bank rates and personal expenses vary.",
+        label: "Instant App Loan Rate",
+        value: "24.0% p.a. over 3 months",
+        note: "Example short-term emergency borrowing rate.",
+      },
+      {
+        label: "Late Fee & Penalty (if missed)",
+        value: "₹500/mo + 24% p.a. penalty",
+        note: "Triggered only when active debt payments are skipped.",
       },
     ],
   },
@@ -56,57 +66,86 @@ export const storyMonthlySalary: StoryDefinition = {
     "m1-surplus": {
       id: "m1-surplus",
       stepNumber: 1,
-      title: "Month 1: Your ₹9,000 Surplus",
-      timeframe: "Month 1 · Payday",
+      title: "Month 1: Allocate Your ₹9,000 Surplus",
+      timeframe: "Month 1 · First Payday",
       situation:
-        "After paying ₹5,000 rent, ₹3,000 food, ₹1,000 transport, and ₹2,000 other essentials from your ₹20,000 salary, you have ₹9,000 left in your account.",
-      prompt: "How will you allocate your ₹9,000 surplus this month?",
-      assumptionsHighlight: "Simulated savings account yields 6% p.a. compounded monthly.",
+        "Salary day! ₹20,000 arrived and ₹11,000 went straight to rent (₹5,000), food (₹3,000), transport (₹1,000), and utilities (₹2,000). You now hold ₹9,000 in cash surplus.",
+      prompt: "How do you split Month 1's ₹9,000 before next payday?",
+      assumptionsHighlight: "Savings earns 6.0% p.a. compounded monthly (example rate).",
+      visual: {
+        kind: "salary-split",
+        highlightAmount: 9000,
+        note: "₹20,000 salary → ₹11,000 essentials (55%) · ₹9,000 surplus (45%)",
+      },
       choices: [
         {
           key: "save-6000-budget",
-          label: "Save ₹6,000 first, keep ₹3,000 for leisure",
-          summary: "Pay yourself first and cap entertainment at ₹3,000.",
-          tag: "Disciplined",
+          label: "Move ₹6,000 to savings first, keep ₹1,000 buffer & spend ₹2,000",
+          summary: "Pay yourself first, keep checking cash alive, and enjoy modest leisure.",
+          tag: "Pay Yourself First",
+          tone: "positive",
+          tradeoffHint: "Saves ₹6,000 · +₹30 Month 1 interest",
           resolve: () => {
             const growth = calculateSavingsGrowth(0, 6000, 6, 1);
             return {
               nextNodeId: "m2-headphones",
-              financialImpact: -6000 - 3000 + 9000, // next month's surplus added at transition
+              financialImpact: -8000, // ₹6,000 moved to savings + ₹2,000 leisure spent; ₹1,000 stays in cash
               savingsDelta: growth.finalBalance,
               interestDelta: growth.interestEarned,
               debtDelta: 0,
               scoreDelta: 25,
               immediateOutcome:
-                "You moved ₹6,000 into savings immediately and enjoyed ₹3,000 guilt-free.",
+                `You locked ₹6,000 into savings (closing at ₹${growth.finalBalance.toLocaleString("en-IN")}), kept ₹1,000 cash in hand, and spent ₹2,000 on wants.`,
               longTermConsequence:
-                "At 6% p.a. simulated interest, your buffer starts growing while your Month 2 ₹9,000 surplus arrives.",
+                "You enter Month 2 with a real emergency head start — ₹7,030 total liquidity before your next salary lands.",
               explanation:
-                "Paying yourself first ensures savings happen before discretionary spending eats up the surplus.",
+                "Transferring savings on payday ensures routine spending only touches what remains, turning surplus into durable security.",
+              formula: {
+                title: "1-Month Savings Compounding",
+                expression: "₹6,000 × (1 + 0.06 / 12)",
+                result: `₹${growth.finalBalance.toLocaleString("en-IN")} (+₹${growth.interestEarned} interest)`,
+              },
+              ledgerEntries: [
+                { period: "M01", label: "Transfer to savings (6% p.a.)", type: "saving", amount: 6000 },
+                { period: "M01", label: "Interest earned (M01)", type: "interest", amount: growth.interestEarned },
+                { period: "M01", label: "Leisure & weekend plans", type: "expense", amount: -2000 },
+              ],
               updatedFlags: { savedMonth1: true, monthlySavingPlan: 6000 },
             };
           },
         },
         {
           key: "save-3000-balanced",
-          label: "Save ₹3,000 and spend ₹6,000 on dining & outings",
-          summary: "Split your surplus between a modest cushion and social life.",
-          tag: "Balanced",
+          label: "Save ₹3,000, keep ₹1,500 cash & spend ₹4,500 dining out",
+          summary: "Build a starter cushion while giving yourself a wider social budget.",
+          tag: "Balanced Split",
+          tone: "neutral",
+          tradeoffHint: "Saves ₹3,000 · Lower safety buffer",
           resolve: () => {
             const growth = calculateSavingsGrowth(0, 3000, 6, 1);
             return {
               nextNodeId: "m2-headphones",
-              financialImpact: -3000 - 6000 + 9000,
+              financialImpact: -7500, // ₹3,000 saved + ₹4,500 spent; ₹1,500 stays
               savingsDelta: growth.finalBalance,
               interestDelta: growth.interestEarned,
               debtDelta: 0,
               scoreDelta: 15,
               immediateOutcome:
-                "You saved ₹3,000 and spent ₹6,000 catching up with friends.",
+                `You saved ₹3,000 (closing at ₹${growth.finalBalance.toLocaleString("en-IN")}), kept ₹1,500 in checking, and spent ₹4,500 on outings.`,
               longTermConsequence:
-                "You have a small cushion, though less protection if an unexpected expense hits next month.",
+                "That ₹4,515 combined cushion helps, though a sudden ₹6,500 repair would still outpace it.",
               explanation:
-                "Saving 33% of your surplus builds momentum, but a thinner buffer leaves less room for surprises.",
+                "Saving a third of your surplus builds the right habit, even if recovery from surprises takes longer.",
+              formula: {
+                title: "1-Month Savings Compounding",
+                expression: "₹3,000 × (1 + 0.06 / 12)",
+                result: `₹${growth.finalBalance.toLocaleString("en-IN")} (+₹${growth.interestEarned} interest)`,
+              },
+              ledgerEntries: [
+                { period: "M01", label: "Transfer to savings (6% p.a.)", type: "saving", amount: 3000 },
+                { period: "M01", label: "Interest earned (M01)", type: "interest", amount: growth.interestEarned },
+                { period: "M01", label: "Dining & social outings", type: "expense", amount: -4500 },
+              ],
               updatedFlags: { savedMonth1: true, monthlySavingPlan: 3000 },
             };
           },
@@ -114,24 +153,29 @@ export const storyMonthlySalary: StoryDefinition = {
         {
           key: "spend-all-celebrate",
           label: "Spend all ₹9,000 celebrating your first paycheck",
-          summary: "Treat yourself to clothes, dinners, and weekend trips.",
-          tag: "High Spend",
+          summary: "Clothes, dinners, and a weekend trip — start fresh next month.",
+          tag: "Zero Saved",
+          tone: "risk",
+          tradeoffHint: "Cash drops to ₹0 · Zero buffer",
           resolve: () => ({
             nextNodeId: "m2-headphones",
-            financialImpact: -9000 + 9000,
+            financialImpact: -9000,
             savingsDelta: 0,
             interestDelta: 0,
             debtDelta: 0,
             scoreDelta: 0,
             immediateOutcome:
-              "You had an unforgettable month, but ended Month 1 with ₹0 saved.",
+              "You enjoyed a memorable first month — and closed Month 1 with ₹0 in cash and ₹0 in savings.",
             longTermConsequence:
-              "You enter Month 2 relying entirely on your next ₹9,000 surplus with zero safety net.",
+              "With zero cushion, any surprise bill in Month 2 or 3 will push you straight toward high-cost borrowing.",
             explanation:
-              "Lifestyle inflation consumes your entire surplus when there is no automated saving rule.",
+              "Spending the entire surplus creates lifestyle inflation: your cash stays empty regardless of earning ₹20,000.",
             isMistake: true,
             betterAlternative:
-              "Setting aside even ₹3,000–₹6,000 first leaves room for fun without sacrificing security.",
+              "Automate ₹3,000–₹6,000 into savings on payday and celebrate guilt-free with the rest.",
+            ledgerEntries: [
+              { period: "M01", label: "Paycheck celebration spending", type: "expense", amount: -9000 },
+            ],
             updatedFlags: { savedMonth1: false, monthlySavingPlan: 0 },
           }),
         },
@@ -140,83 +184,130 @@ export const storyMonthlySalary: StoryDefinition = {
     "m2-headphones": {
       id: "m2-headphones",
       stepNumber: 2,
-      title: "Month 2: The ₹12,000 Gadget Temptation",
-      timeframe: "Month 2 · Mid-month",
+      title: "Month 2: The ₹12,000 Gadget Flash Sale",
+      timeframe: "Month 2 · Payday + ₹9,000 Surplus",
       situation:
-        "A flash sale offers wireless headphones and a smartwatch bundle for ₹12,000. You also see a 'Zero-Down EMI' option at 18% p.a. simulated interest over 6 months.",
-      prompt: "Your current Month 2 surplus is ₹9,000. How do you respond?",
-      assumptionsHighlight: "Simulated EMI rate: 18% p.a. over 6 months.",
+        "Month 2's ₹9,000 surplus has just been credited. A flash sale advertises wireless headphones + a smartwatch for ₹12,000 with 'easy 6-month EMI at 18% p.a.'",
+      prompt: "How do you handle the flash sale while managing Month 2's ₹9,000 surplus?",
+      assumptionsHighlight: "Simulated EMI: ₹12,000 at 18.0% p.a. for 6 months (example rate).",
+      visual: {
+        kind: "inflation-vs-emi",
+        highlightAmount: 12000,
+        note: "EMI adds ₹633 extra interest and locks ₹2,106/mo of future paychecks.",
+      },
       choices: [
         {
           key: "skip-gadget-save",
-          label: "Skip the bundle and save ₹5,000 for emergencies",
-          summary: "Keep your focus on building a 1-month expense buffer.",
-          tag: "Goal-Focused",
+          label: "Skip the sale — save ₹5,000 & spend ₹4,000 on routine wants",
+          summary: "Keep future paychecks free of EMIs and grow your emergency buffer.",
+          tag: "Debt-Free",
+          tone: "positive",
+          tradeoffHint: "Adds ₹5,000 + interest to reserve",
           resolve: (state) => {
             const growth = calculateSavingsGrowth(state.savings, 5000, 6, 1);
-            const interestDelta = growth.finalBalance - state.savings - 5000;
+            const interestDelta = Math.max(0, growth.finalBalance - state.savings - 5000);
             return {
               nextNodeId: "m3-repair",
-              financialImpact: -5000 - 4000 + 9000,
-              savingsDelta: 5000 + Math.max(0, interestDelta),
-              interestDelta: Math.max(0, interestDelta),
+              financialImpact: MONTHLY_SURPLUS - 5000 - 4000, // 0 net change to prior cash; +9k in, -5k saved, -4k spent
+              savingsDelta: 5000 + interestDelta,
+              interestDelta,
               debtDelta: 0,
-              scoreDelta: 25,
+              scoreDelta: 22,
               immediateOutcome:
-                "You skipped the impulse sale, spent ₹4,000 on routine wants, and added ₹5,000 to savings.",
+                `Month 2 surplus (+₹9,000) arrived; you saved ₹5,000 (earning ₹${interestDelta} interest) and spent ₹4,000.`,
               longTermConsequence:
-                "Your emergency cushion grows stronger just before Month 3 arrives.",
+                `Your reserve is now ₹${growth.finalBalance.toLocaleString("en-IN")} — ready for surprises without borrowing.`,
               explanation:
-                "Delaying non-essential purchases preserves liquidity and avoids locking future paychecks into EMIs.",
-            };
-          },
-        },
-        {
-          key: "buy-emi-gadget",
-          label: "Buy on 6-month simulated EMI (18% p.a.)",
-          summary: "Take the ₹12,000 bundle now and pay monthly instalments.",
-          tag: "Financed",
-          resolve: () => {
-            const emi = calculateLoanEmi(12000, 18, 6);
-            return {
-              nextNodeId: "m3-repair",
-              financialImpact: -emi.monthlyEmi - 4000 + 9000,
-              savingsDelta: 0,
-              interestDelta: -emi.totalInterest,
-              debtDelta: emi.totalRepayment - emi.monthlyEmi,
-              scoreDelta: 5,
-              immediateOutcome: `You paid the first EMI of ₹${emi.monthlyEmi.toLocaleString("en-IN")} and took home the gadgets.`,
-              longTermConsequence: `Over 6 months you will pay ₹${emi.totalRepayment.toLocaleString("en-IN")} total — ₹${emi.totalInterest.toLocaleString("en-IN")} extra in simulated interest.`,
-              explanation:
-                "Even small monthly EMIs reduce future monthly surplus and add interest cost to depreciating items.",
-              isMistake: true,
-              betterAlternative:
-                "Saving ₹4,000/month for 3 months lets you buy in cash with zero interest.",
-              updatedFlags: { hasGadgetEmi: true, monthlyEmi: emi.monthlyEmi },
+                "Skipping depreciating impulse bundles protects both your cash buffer and next month's income.",
+              formula: {
+                title: "Compounding Reserve Balance",
+                expression: `(₹${state.savings.toLocaleString("en-IN")} + ₹5,000) × (1 + 0.06 / 12)`,
+                result: `₹${growth.finalBalance.toLocaleString("en-IN")} (+₹${interestDelta} interest)`,
+              },
+              ledgerEntries: [
+                { period: "M02", label: "Salary surplus credited", type: "income", amount: MONTHLY_SURPLUS },
+                { period: "M02", label: "Transfer to savings (6% p.a.)", type: "saving", amount: 5000 },
+                { period: "M02", label: "Interest earned (M02)", type: "interest", amount: interestDelta },
+                { period: "M02", label: "Routine wants", type: "expense", amount: -4000 },
+              ],
             };
           },
         },
         {
           key: "buy-budget-earphones",
-          label: "Buy basic ₹1,500 wired earphones and save ₹4,000",
-          summary: "Meet the practical need affordably without debt.",
+          label: "Buy ₹1,500 wired earphones in cash & save ₹4,500",
+          summary: "Solve the practical need cheaply, keep ₹0 debt.",
           tag: "Pragmatic",
+          tone: "positive",
+          tradeoffHint: "Saves ₹4,500 · Avoids ₹633 EMI interest",
           resolve: (state) => {
-            const growth = calculateSavingsGrowth(state.savings, 4000, 6, 1);
-            const interestDelta = growth.finalBalance - state.savings - 4000;
+            const growth = calculateSavingsGrowth(state.savings, 4500, 6, 1);
+            const interestDelta = Math.max(0, growth.finalBalance - state.savings - 4500);
             return {
               nextNodeId: "m3-repair",
-              financialImpact: -1500 - 4000 - 3500 + 9000,
-              savingsDelta: 4000 + Math.max(0, interestDelta),
-              interestDelta: Math.max(0, interestDelta),
+              financialImpact: MONTHLY_SURPLUS - 1500 - 4500 - 3000,
+              savingsDelta: 4500 + interestDelta,
+              interestDelta,
               debtDelta: 0,
               scoreDelta: 20,
               immediateOutcome:
-                "You spent ₹1,500 on practical earphones and still saved ₹4,000.",
+                `You paid ₹1,500 cash for earphones, spent ₹3,000 on wants, and saved ₹4,500 (+₹${interestDelta} interest).`,
               longTermConsequence:
-                "You avoided debt while steadily expanding your savings reserve.",
+                "You met your everyday need for 12% of the bundle price with zero future EMI burden.",
               explanation:
-                "Choosing a lower-cost functional alternative satisfies the need while protecting your savings rate.",
+                "Choosing a lower-cost functional substitute preserves liquidity without feeling deprived.",
+              ledgerEntries: [
+                { period: "M02", label: "Salary surplus credited", type: "income", amount: MONTHLY_SURPLUS },
+                { period: "M02", label: "Wired earphones (cash)", type: "expense", amount: -1500 },
+                { period: "M02", label: "Transfer to savings (6% p.a.)", type: "saving", amount: 4500 },
+                { period: "M02", label: "Interest earned (M02)", type: "interest", amount: interestDelta },
+                { period: "M02", label: "Routine wants", type: "expense", amount: -3000 },
+              ],
+            };
+          },
+        },
+        {
+          key: "buy-emi-gadget",
+          label: "Buy the ₹12,000 bundle on 6-month EMI (18% p.a.)",
+          summary: "Take the gadgets today; commit ₹2,106/mo for 6 months.",
+          tag: "18% p.a. EMI",
+          tone: "risk",
+          tradeoffHint: "Adds ₹10,527 remaining debt after EMI #1",
+          resolve: (state) => {
+            const emi = calculateLoanEmi(12000, 18, 6);
+            const interestOnly = state.savings > 0 ? Math.round((state.savings * 0.06) / 12) : 0;
+            const remainingDebt = emi.totalRepayment - emi.monthlyEmi;
+            return {
+              nextNodeId: "m3-repair",
+              financialImpact: MONTHLY_SURPLUS - emi.monthlyEmi - 4000,
+              savingsDelta: interestOnly,
+              interestDelta: interestOnly - emi.totalInterest,
+              debtDelta: remainingDebt,
+              scoreDelta: 0,
+              immediateOutcome:
+                `You paid EMI #1 (₹${emi.monthlyEmi.toLocaleString("en-IN")}) and ₹4,000 wants, leaving ₹${remainingDebt.toLocaleString("en-IN")} owed over 5 months.`,
+              longTermConsequence:
+                `Total cost reaches ₹${emi.totalRepayment.toLocaleString("en-IN")} — ₹${emi.totalInterest.toLocaleString("en-IN")} extra in interest on depreciating gadgets.`,
+              explanation:
+                "Borrowing at 18% p.a. shrinks every upcoming paycheck until the loan is cleared.",
+              isMistake: true,
+              betterAlternative:
+                "Save ₹4,000/month for 3 months to buy in cash with ₹0 interest (or pick ₹1,500 earphones).",
+              formula: {
+                title: "6-Month Reducing-Balance EMI",
+                expression: "P=₹12,000, r=1.5%/mo, n=6 → EMI = P·r·(1+r)^n / ((1+r)^n − 1)",
+                result: `₹${emi.monthlyEmi.toLocaleString("en-IN")}/mo · ₹${emi.totalInterest.toLocaleString("en-IN")} total interest`,
+              },
+              ledgerEntries: [
+                { period: "M02", label: "Salary surplus credited", type: "income", amount: MONTHLY_SURPLUS },
+                { period: "M02", label: "Gadget loan principal + interest", type: "debt", amount: emi.totalRepayment },
+                { period: "M02", label: "EMI #1 paid", type: "repayment", amount: -emi.monthlyEmi },
+                { period: "M02", label: "Routine wants", type: "expense", amount: -4000 },
+                ...(interestOnly > 0
+                  ? [{ period: "M02", label: "Existing savings interest", type: "interest" as const, amount: interestOnly }]
+                  : []),
+              ],
+              updatedFlags: { hasGadgetEmi: true, monthlyEmi: emi.monthlyEmi },
             };
           },
         },
@@ -226,60 +317,100 @@ export const storyMonthlySalary: StoryDefinition = {
       id: "m3-repair",
       stepNumber: 3,
       title: "Month 3: Sudden ₹6,500 Phone Repair",
-      timeframe: "Month 3 · Unexpected Event",
+      timeframe: "Month 3 · Urgent Expense",
       situation:
-        "Your smartphone screen cracked and needs an urgent ₹6,500 repair for work calls. You have your current balance and whatever emergency savings you built.",
-      prompt: "How will you cover the ₹6,500 repair bill?",
+        "Month 3's ₹9,000 surplus arrived — and your work phone screen cracked. Repairs cost ₹6,500 today. Any active gadget EMI also comes due this month.",
+      prompt: "How do you pay the ₹6,500 urgent repair bill?",
+      visual: {
+        kind: "emergency-bar",
+        highlightAmount: 6500,
+        note: "Emergency bill: ₹6,500 vs. cash reserves you built in Months 1–2.",
+      },
       choices: [
         {
           key: "use-savings-buffer",
-          label: "Use your emergency savings (or current surplus) to pay cash",
-          summary: "Avoid borrowing by using the buffer you built.",
+          label: "Pay ₹6,500 cash (from savings reserve & Month 3 surplus)",
+          summary: "Absorb the shock without opening a new high-interest loan.",
           tag: "Self-Funded",
+          tone: "positive",
+          tradeoffHint: "0% borrowing interest · Keeps credit clean",
           resolve: (state) => {
-            const fromSavings = Math.min(state.savings, 6500);
-            const fromBalance = 6500 - fromSavings;
-            const emiCharge = Number(state.flags.monthlyEmi || 0);
+            const existingEmi = Math.min(state.debt, Number(state.flags.monthlyEmi || 0));
+            const availableCash = state.balance + MONTHLY_SURPLUS - existingEmi;
+            const fromSavings = Math.min(state.savings, Math.max(0, 6500 - Math.max(0, availableCash)));
+            // Prefer draining emergency reserve first when user built one
+            const actualFromSavings = state.savings >= 6500 ? 6500 : fromSavings;
+            const actualFromCash = 6500 - actualFromSavings;
+            const netCashChange = MONTHLY_SURPLUS - existingEmi - actualFromCash;
+            const willHaveDebt = state.debt - existingEmi > 0;
+
             return {
-              nextNodeId: "m4-six-month-plan",
-              financialImpact: -fromBalance - emiCharge + 9000,
-              savingsDelta: -fromSavings,
+              nextNodeId: willHaveDebt ? "m4-debt-crunch" : "m4-six-month-plan",
+              financialImpact: netCashChange,
+              savingsDelta: -actualFromSavings,
               interestDelta: 0,
-              debtDelta: -Math.min(state.debt, emiCharge),
-              scoreDelta: state.savings >= 6500 ? 25 : 15,
+              debtDelta: -existingEmi,
+              scoreDelta: actualFromSavings >= 6500 ? 25 : 18,
               immediateOutcome:
-                fromSavings >= 6500
-                  ? "Your emergency fund covered the entire ₹6,500 repair without disrupting your monthly budget."
-                  : `You used ₹${fromSavings.toLocaleString("en-IN")} from savings and ₹${fromBalance.toLocaleString("en-IN")} from monthly cash.`,
-              longTermConsequence:
-                "You stayed free of new emergency debt and kept your credit clean.",
+                actualFromSavings >= 6500
+                  ? `Your emergency reserve covered the full ₹6,500 repair. Month 3 surplus kept your checking buffer strong.`
+                  : `You covered ₹${actualFromSavings.toLocaleString("en-IN")} from savings and ₹${actualFromCash.toLocaleString("en-IN")} from cash surplus.`,
+              longTermConsequence: willHaveDebt
+                ? "You avoided a second loan, though your remaining gadget EMI still tightens Month 4."
+                : "You stayed completely debt-free and avoided losing 24% p.a. to an instant app loan.",
               explanation:
-                "This is the exact purpose of an emergency fund: absorbing shocks without high-interest borrowing.",
+                "Emergency funds exist to be spent during real shocks — replacing a 24% loan with your own 6% cash saves an 18% rate spread.",
+              ledgerEntries: [
+                { period: "M03", label: "Salary surplus credited", type: "income", amount: MONTHLY_SURPLUS },
+                ...(existingEmi > 0
+                  ? [{ period: "M03", label: "Gadget EMI #2 paid", type: "repayment" as const, amount: -existingEmi }]
+                  : []),
+                { period: "M03", label: "Phone screen repair (cash/reserve)", type: "expense", amount: -6500 },
+              ],
             };
           },
         },
         {
           key: "borrow-instant-app",
           label: "Take a ₹6,500 instant app loan (24% p.a. for 3 months)",
-          summary: "Keep your cash for now and repay in 3 monthly EMIs.",
-          tag: "High-Cost Debt",
+          summary: "Keep today's cash untouched; add a second monthly EMI.",
+          tag: "24% App Loan",
+          tone: "risk",
+          tradeoffHint: "Stacks high-interest debt on future paychecks",
           resolve: (state) => {
-            const emi = calculateLoanEmi(6500, 24, 3);
-            const existingEmi = Number(state.flags.monthlyEmi || 0);
+            const existingEmi = Math.min(state.debt, Number(state.flags.monthlyEmi || 0));
+            const appLoan = calculateLoanEmi(6500, 24, 3);
+            const remainingAppDebt = appLoan.totalRepayment - appLoan.monthlyEmi;
             return {
-              nextNodeId: "m4-six-month-plan",
-              financialImpact: -existingEmi - emi.monthlyEmi + 9000,
+              nextNodeId: "m4-debt-crunch",
+              financialImpact: MONTHLY_SURPLUS - existingEmi - appLoan.monthlyEmi,
               savingsDelta: 0,
-              interestDelta: -emi.totalInterest,
-              debtDelta: emi.totalRepayment - emi.monthlyEmi - Math.min(state.debt, existingEmi),
-              scoreDelta: 0,
-              immediateOutcome: `You borrowed ₹6,500 and paid Month 1 EMI of ₹${emi.monthlyEmi.toLocaleString("en-IN")}.`,
-              longTermConsequence: `The 24% p.a. simulated loan adds ₹${emi.totalInterest.toLocaleString("en-IN")} in interest.`,
+              interestDelta: -appLoan.totalInterest,
+              debtDelta: remainingAppDebt - existingEmi,
+              scoreDelta: -5,
+              immediateOutcome:
+                `You paid EMI #1 (₹${appLoan.monthlyEmi.toLocaleString("en-IN")}) on the repair loan${existingEmi > 0 ? ` plus ₹${existingEmi.toLocaleString("en-IN")} gadget EMI` : ""}.`,
+              longTermConsequence:
+                `Borrowing at 24% p.a. costs ₹${appLoan.totalInterest.toLocaleString("en-IN")} extra interest over just 90 days.`,
               explanation:
-                "Borrowing at 24% p.a. while holding 6% savings loses money on the interest rate spread.",
+                "Taking 24% debt while holding savings at 6% means you lose 18% net annual return on every borrowed rupee.",
               isMistake: true,
               betterAlternative:
-                "Using 6% savings instead of taking a 24% loan saves you 18% net interest.",
+                "Always spend your own 6% emergency reserve before taking a 24% short-term loan.",
+              formula: {
+                title: "3-Month Instant Loan Cost",
+                expression: "P=₹6,500, r=2%/mo, n=3",
+                result: `₹${appLoan.monthlyEmi.toLocaleString("en-IN")}/mo · ₹${appLoan.totalInterest.toLocaleString("en-IN")} interest`,
+              },
+              ledgerEntries: [
+                { period: "M03", label: "Salary surplus credited", type: "income", amount: MONTHLY_SURPLUS },
+                ...(existingEmi > 0
+                  ? [{ period: "M03", label: "Gadget EMI #2 paid", type: "repayment" as const, amount: -existingEmi }]
+                  : []),
+                { period: "M03", label: "App loan (24% p.a. total due)", type: "debt", amount: appLoan.totalRepayment },
+                { period: "M03", label: "App loan EMI #1 paid", type: "repayment", amount: -appLoan.monthlyEmi },
+              ],
+              updatedFlags: { tookAppLoan: true },
             };
           },
         },
@@ -288,58 +419,183 @@ export const storyMonthlySalary: StoryDefinition = {
     "m4-six-month-plan": {
       id: "m4-six-month-plan",
       stepNumber: 4,
-      title: "Months 4–6: Planning Your Future Goal",
-      timeframe: "Months 4–6 · Long-Term Habit",
+      title: "Months 4–6: Lock In Your 6-Month Habit",
+      timeframe: "Months 4–6 · Debt-Free Growth",
       situation:
-        "Over the next 3 months, your ₹20,000 salary continues with ₹11,000 fixed expenses (₹9,000 monthly surplus). You want to build a stable 6-month financial foundation.",
-      prompt: "Choose your savings strategy for Months 4 to 6:",
-      assumptionsHighlight: "Simulated 6% p.a. savings compounding over 3 months.",
+        "You enter Month 4 completely debt-free! Over the next 3 months, ₹27,000 in salary surplus arrives (₹9,000 × 3). Now decide how much to automate into compounding savings.",
+      prompt: "Choose your 3-month savings plan to finish the half-year:",
+      assumptionsHighlight: "Simulated 6.0% p.a. monthly compounding across 3 months.",
+      visual: {
+        kind: "salary-split",
+        highlightAmount: 27000,
+        note: "Debt-free bonus: all ₹27,000 surplus across Months 4–6 belongs to you.",
+      },
       choices: [
         {
           key: "automate-5000-rd",
-          label: "Automate ₹5,000/month into a goal savings plan",
-          summary: "Build ₹15,000+ plus simulated interest over 3 months.",
+          label: "Automate ₹5,000/month into savings (₹15,000 total)",
+          summary: "Enjoy ₹4,000/mo lifestyle and let compound interest build momentum.",
           tag: "Wealth Builder",
+          tone: "positive",
+          tradeoffHint: "Strong half-year reserve + compounding",
           resolve: (state) => {
             const growth = calculateSavingsGrowth(state.savings, 5000, 6, 3);
-            const interestDelta = growth.finalBalance - state.savings - 15000;
-            const remainingDebt = Math.max(0, state.debt);
+            const interestDelta = Math.max(0, growth.finalBalance - state.savings - 15000);
             return {
               nextNodeId: null,
-              financialImpact: 3 * (9000 - 5000 - 3000) - remainingDebt,
-              savingsDelta: 15000 + Math.max(0, interestDelta),
-              interestDelta: Math.max(0, interestDelta),
-              debtDelta: -remainingDebt,
-              scoreDelta: 25,
+              financialImpact: 3 * (MONTHLY_SURPLUS - 5000 - 4000),
+              savingsDelta: 15000 + interestDelta,
+              interestDelta,
+              debtDelta: 0,
+              scoreDelta: 28,
               immediateOutcome:
-                "You automated ₹5,000/month for 3 months and cleared any remaining short-term debt.",
-              longTermConsequence: `Your savings reached ₹${growth.finalBalance.toLocaleString("en-IN")} with ₹${growth.interestEarned.toLocaleString("en-IN")} simulated interest earned.`,
+                `You automated ₹15,000 over 3 months and earned ₹${interestDelta.toLocaleString("en-IN")} more in simulated interest.`,
+              longTermConsequence:
+                `You finish Month 6 debt-free with ₹${growth.finalBalance.toLocaleString("en-IN")} saved — beating 1 full month of essential bills (₹11,000)!`,
               explanation:
-                "Consistent monthly deposits + compound interest create reliable financial resilience.",
+                "Automating savings transfers turns willpower into a default system, keeping you ahead of future emergencies.",
+              formula: {
+                title: "3-Month Recurring Deposit Growth",
+                expression: `Start ₹${state.savings.toLocaleString("en-IN")} + ₹5,000/mo @ 6% p.a. (3 mo)`,
+                result: `₹${growth.finalBalance.toLocaleString("en-IN")} (+₹${interestDelta} interest)`,
+              },
+              ledgerEntries: [
+                { period: "M04–06", label: "3 months salary surplus", type: "income", amount: 27000 },
+                { period: "M04–06", label: "Automated savings (₹5k × 3)", type: "saving", amount: 15000 },
+                { period: "M04–06", label: "Interest earned (6% p.a.)", type: "interest", amount: interestDelta },
+                { period: "M04–06", label: "Discretionary spending", type: "expense", amount: -12000 },
+              ],
             };
           },
         },
         {
           key: "save-2000-spend-rest",
-          label: "Save ₹2,000/month and upgrade lifestyle with the rest",
-          summary: "Keep a modest savings pace while spending ₹7,000/month on wants.",
+          label: "Save ₹2,000/month and spend ₹7,000/month on lifestyle",
+          summary: "Keep a minimal saving habit while expanding everyday spending.",
           tag: "Modest",
+          tone: "neutral",
+          tradeoffHint: "Slower progress toward 3-month emergency goal",
           resolve: (state) => {
             const growth = calculateSavingsGrowth(state.savings, 2000, 6, 3);
-            const interestDelta = growth.finalBalance - state.savings - 6000;
-            const remainingDebt = Math.max(0, state.debt);
+            const interestDelta = Math.max(0, growth.finalBalance - state.savings - 6000);
             return {
               nextNodeId: null,
-              financialImpact: 3 * (9000 - 2000 - 6000) - remainingDebt,
-              savingsDelta: 6000 + Math.max(0, interestDelta),
-              interestDelta: Math.max(0, interestDelta),
-              debtDelta: -remainingDebt,
+              financialImpact: 3 * (MONTHLY_SURPLUS - 2000 - 7000),
+              savingsDelta: 6000 + interestDelta,
+              interestDelta,
+              debtDelta: 0,
               scoreDelta: 12,
               immediateOutcome:
-                "You saved ₹6,000 across 3 months while enjoying higher monthly discretionary spending.",
-              longTermConsequence: `Your savings reached ₹${growth.finalBalance.toLocaleString("en-IN")}, leaving a smaller cushion for major goals.`,
+                `You saved ₹6,000 across 3 months and enjoyed ₹21,000 in discretionary spending.`,
+              longTermConsequence:
+                `Your savings ended at ₹${growth.finalBalance.toLocaleString("en-IN")} — steady, though smaller if a bigger shock hits.`,
               explanation:
-                "Small savings are better than none, but higher lifestyle spending slows long-term goal achievement.",
+                "Saving something always beats saving nothing, though higher lifestyle burn slows long-term independence.",
+              ledgerEntries: [
+                { period: "M04–06", label: "3 months salary surplus", type: "income", amount: 27000 },
+                { period: "M04–06", label: "Automated savings (₹2k × 3)", type: "saving", amount: 6000 },
+                { period: "M04–06", label: "Interest earned (6% p.a.)", type: "interest", amount: interestDelta },
+                { period: "M04–06", label: "Lifestyle spending", type: "expense", amount: -21000 },
+              ],
+            };
+          },
+        },
+      ],
+    },
+    "m4-debt-crunch": {
+      id: "m4-debt-crunch",
+      stepNumber: 4,
+      title: "Months 4–6: Clearing Active EMIs vs. Missing Payments",
+      timeframe: "Months 4–6 · Branched Debt Path",
+      situation:
+        "Because you still carry debt into Month 4, your upcoming ₹27,000 surplus (₹9,000 × 3) isn't fully free. You must decide whether to clear everything aggressively or delay payments.",
+      prompt: "How do you manage your remaining debt across Months 4–6?",
+      assumptionsHighlight: "Skipping payments triggers ₹500/mo late fee + 24% p.a. penalty interest.",
+      visual: {
+        kind: "debt-snowball",
+        note: "Delayed repayments add flat late fees + penalty interest on top of your principal.",
+      },
+      choices: [
+        {
+          key: "clear-all-debt-first",
+          label: "Dedicate surplus to clear all remaining debt & save the rest",
+          summary: "Stop interest drag immediately and finish Month 6 debt-free.",
+          tag: "Recovery Plan",
+          tone: "positive",
+          tradeoffHint: "Eliminates debt & avoids late-fee penalties",
+          resolve: (state) => {
+            const debtToClear = state.debt;
+            const leftover = Math.max(0, 27000 - debtToClear - 9000); // keep ₹3k/mo minimal wants
+            const shortfallFromCash = Math.max(0, debtToClear + 9000 - 27000);
+            const growth = calculateSavingsGrowth(state.savings, Math.round(leftover / 3), 6, 3);
+            const interestDelta = Math.max(0, growth.finalBalance - state.savings - leftover);
+            return {
+              nextNodeId: null,
+              financialImpact: 27000 - debtToClear - 9000 - leftover + (shortfallFromCash > 0 ? 0 : 0),
+              savingsDelta: leftover + interestDelta,
+              interestDelta,
+              debtDelta: -debtToClear,
+              scoreDelta: 18,
+              immediateOutcome:
+                `You paid off all ₹${debtToClear.toLocaleString("en-IN")} of debt, budgeted ₹9,000 for 3 months of wants, and added ₹${leftover.toLocaleString("en-IN")} to savings.`,
+              longTermConsequence:
+                "You recovered cleanly with ₹0 debt — a solid comeback, though earlier EMIs reduced your final wealth compared to staying debt-free.",
+              explanation:
+                "Clearing 18%–24% debt before piling money into 6% savings delivers an instant guaranteed net return.",
+              ledgerEntries: [
+                { period: "M04–06", label: "3 months salary surplus", type: "income", amount: 27000 },
+                { period: "M04–06", label: "Full debt payoff", type: "repayment", amount: -debtToClear },
+                { period: "M04–06", label: "Minimal discretionary spend", type: "expense", amount: -9000 },
+                ...(leftover > 0
+                  ? [
+                      { period: "M04–06", label: "Saved remaining surplus", type: "saving" as const, amount: leftover },
+                      { period: "M04–06", label: "Interest earned (6% p.a.)", type: "interest" as const, amount: interestDelta },
+                    ]
+                  : []),
+              ],
+            };
+          },
+        },
+        {
+          key: "skip-emi-default",
+          label: "Keep spending ₹7,000/mo & skip 2 EMI payments",
+          summary: "Prioritize lifestyle now and push debt past Month 6.",
+          tag: "Triggers Default",
+          tone: "risk",
+          tradeoffHint: "Adds ₹1,000 late fees + 24% penalty interest",
+          resolve: (state) => {
+            const baseDebt = Math.max(0, state.debt);
+            const def = calculateDefaultConsequences(baseDebt, 2, 500, 24);
+            const addedPenalty = def.totalLateFees + def.penaltyInterest;
+            return {
+              nextNodeId: null,
+              financialImpact: 27000 - 21000, // kept ₹6,000 cash instead of paying debt
+              savingsDelta: 0,
+              interestDelta: -addedPenalty,
+              debtDelta: addedPenalty,
+              scoreDelta: -15,
+              penaltyAdded: addedPenalty,
+              immediateOutcome:
+                `Skipping 2 months added ₹${def.totalLateFees.toLocaleString("en-IN")} in late fees and ₹${def.penaltyInterest.toLocaleString("en-IN")} in penalty interest.`,
+              longTermConsequence:
+                `Your unpaid debt jumped from ₹${baseDebt.toLocaleString("en-IN")} to ₹${def.totalOutstandingAfterDefault.toLocaleString("en-IN")} — and credit history takes a simulated hit.`,
+              explanation:
+                "Default isn't just 'paying later': lenders stack fixed late fees and higher penalty APR on your unpaid balance.",
+              isMistake: true,
+              betterAlternative:
+                "Trim discretionary spending temporarily to pay at least the scheduled EMI and avoid compounding penalties.",
+              formula: {
+                title: "2-Month Default Penalty Model",
+                expression: `(2 × ₹500) + (₹${baseDebt.toLocaleString("en-IN")} × 24% × 2/12)`,
+                result: `+₹${addedPenalty.toLocaleString("en-IN")} penalties → ₹${def.totalOutstandingAfterDefault.toLocaleString("en-IN")} owed`,
+              },
+              ledgerEntries: [
+                { period: "M04–06", label: "3 months salary surplus", type: "income", amount: 27000 },
+                { period: "M04–06", label: "Lifestyle spending (₹7k × 3)", type: "expense", amount: -21000 },
+                { period: "M04–06", label: "Late fees (2 missed months)", type: "penalty", amount: -def.totalLateFees },
+                { period: "M04–06", label: "Penalty interest (24% p.a.)", type: "penalty", amount: -def.penaltyInterest },
+              ],
+              updatedFlags: { defaulted: true },
             };
           },
         },
@@ -347,46 +603,48 @@ export const storyMonthlySalary: StoryDefinition = {
     },
   },
   buildEndingReport: (state) => {
-    if (state.score >= 80 && state.debt === 0) {
+    const netWorth = state.balance + state.savings - state.debt;
+    if (state.flags.defaulted) {
       return {
-        outcomeTitle: "Resilient Salary Planner",
-        outcomeBadge: "Strong Financial Habit",
+        outcomeTitle: "Default & Interest Spiral Lesson",
+        outcomeBadge: "High-Cost Trap Observed",
         summary:
-          "You consistently paid yourself first, avoided unnecessary EMI debt, and used your emergency buffer when surprises struck.",
+          "Lifestyle spending plus missed EMIs turned everyday wants into ₹500/mo late fees and 24% p.a. penalty interest.",
         lessonsLearned: [
-          "Paying yourself first turns a ₹9,000 surplus into lasting security.",
-          "Emergency funds prevent you from taking 18%–24% p.a. reactive loans.",
-          "Small, consistent monthly deposits compound steadily over time.",
+          "Late fees and penalty APR turn small shortfalls into expensive debt fast.",
+          "Spending 100% of surplus forces you onto reactive credit when a phone breaks.",
+          "An automated payday transfer protects both liquidity and credit standing.",
         ],
         keyTakeaway:
-          "A budget is not about restriction — it is about deciding where your ₹9,000 surplus goes before it disappears.",
+          "Pay yourself first — every rupee buffered today blocks an expensive 18%–24% loan tomorrow.",
       };
     }
-    if (state.score >= 50) {
+    if (state.score >= 85 && state.debt === 0) {
       return {
-        outcomeTitle: "Balanced Earner",
-        outcomeBadge: "Steady Progress",
-        summary:
-          "You built partial savings and handled expenses, though some lifestyle or financing choices reduced your net wealth.",
+        outcomeTitle: "Resilient Salary Planner",
+        outcomeBadge: "Debt-Free · Strong Buffer",
+        summary: `You protected your ₹9,000 surplus, avoided unnecessary EMI interest, and finished with ${netWorth >= 0 ? `₹${netWorth.toLocaleString("en-IN")}` : "₹0"} net worth and ₹0 debt.`,
         lessonsLearned: [
-          "Even moderate EMIs reduce your future monthly flexibility.",
-          "Maintaining at least 1 month of essential expenses (₹11,000) in liquid savings protects against shocks.",
+          "Paying yourself first turns a modest ₹9,000 surplus into real emergency security.",
+          "Cash reserves absorb ₹6,500 shocks with zero interest leakage.",
+          "Consistent monthly deposits + 6% compounding steadily build momentum.",
         ],
         keyTakeaway:
-          "Automating a fixed savings transfer on payday makes consistent saving effortless.",
+          "A budget isn't restriction — it decides where your surplus goes before impulse choices claim it.",
       };
     }
     return {
-      outcomeTitle: "Paycheck-to-Paycheck Strain",
-      outcomeBadge: "Needs Stronger Buffer",
+      outcomeTitle: "Steady Recovery Earner",
+      outcomeBadge: "Progress Built",
       summary:
-        "High discretionary spending and interest-bearing debt left you vulnerable when unexpected expenses occurred.",
+        "You stayed clear of default and built positive savings, though earlier spending or EMI choices trimmed your final net worth.",
       lessonsLearned: [
-        "Spending 100% of surplus leaves zero margin for emergencies.",
-        "Borrowing for gadgets or repairs adds interest costs that shrink future paychecks.",
+        "Even small EMIs reduce your flexibility when an unexpected repair hits.",
+        "Aim for at least 1 month of essential expenses (₹11,000) in liquid savings.",
+        "Clearing 18%–24% debt beats earning 6% savings interest every time.",
       ],
       keyTakeaway:
-        "Start small: even ₹2,000–₹3,000 saved on payday breaks the paycheck-to-paycheck cycle.",
+        "Automate a fixed savings transfer on payday so emergencies never hijack your paycheck.",
     };
   },
 };

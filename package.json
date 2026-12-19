@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "node scripts/dev-all.mjs",
+    "dev": "next dev -p 3000",
+    "dev:all": "node scripts/dev-all.mjs",
     "dev:backend": "tsx watch src/backend/server.ts",
     "dev:frontend": "next dev -p 3000",
     "build": "next build",

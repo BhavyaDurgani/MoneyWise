@@ -2,85 +2,129 @@
 
 import {
   ResponsiveContainer,
-  AreaChart,
-  Area,
+  LineChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
+  ReferenceLine,
   Legend,
 } from "recharts";
+import type { TimelinePoint } from "@/backend/stories/types";
+import { useTheme } from "@/frontend/components/theme/ThemeProvider";
 import { formatINR } from "@/frontend/utils";
 
-interface TimelinePoint {
-  step: number;
-  label: string;
-  balance: number;
-  savings: number;
-  debt: number;
+interface ResultChartsProps {
+  timeline: TimelinePoint[];
+  optimalTimeline?: TimelinePoint[];
 }
 
-export function ResultCharts({ timeline }: { timeline: TimelinePoint[] }) {
-  if (!timeline || timeline.length === 0) {
-    return null;
-  }
+export function ResultCharts({ timeline, optimalTimeline }: ResultChartsProps) {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
+
+  if (!timeline || timeline.length === 0) return null;
+
+  const gridColor = isDark ? "rgba(240,237,230,0.09)" : "#DFE5E2";
+  const tickColor = isDark ? "#8F8A7F" : "#616C67";
+  const mineColor = isDark ? "#8FA888" : "#2B4A3C";
+  const optColor = isDark ? "#D4B47A" : "#B87B1D";
+  const debtColor = isDark ? "#CF6850" : "#C44D36";
+  const tooltipBg = isDark ? "#191816" : "#FFFFFF";
+  const tooltipBorder = isDark ? "rgba(240,237,230,0.20)" : "#DCE2DF";
+  const textColor = isDark ? "#F0EDE6" : "#181D1B";
+
+  const maxLen = Math.max(timeline.length, optimalTimeline?.length ?? 0);
+  const merged = Array.from({ length: maxLen }, (_, idx) => {
+    const mine = timeline[idx];
+    const opt = optimalTimeline?.[idx];
+    const netMine = mine
+      ? typeof mine.netWorth === "number"
+        ? mine.netWorth
+        : mine.balance + mine.savings - mine.debt
+      : undefined;
+    const netOpt = opt
+      ? typeof opt.netWorth === "number"
+        ? opt.netWorth
+        : opt.balance + opt.savings - opt.debt
+      : undefined;
+    return {
+      label: mine?.label ?? opt?.label ?? `Step ${idx}`,
+      yourNetWorth: netMine,
+      optimalNetWorth: netOpt,
+      debt: mine?.debt,
+    };
+  });
 
   return (
     <div className="h-72 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart
-          data={timeline}
-          margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
-        >
-          <CartesianGrid strokeDasharray="3 3" stroke="#E3E0D6" />
+        <LineChart data={merged} margin={{ top: 14, right: 32, left: 8, bottom: 6 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
           <XAxis
             dataKey="label"
-            tick={{ fill: "#747A70", fontSize: 12 }}
-            axisLine={{ stroke: "#E3E0D6" }}
+            interval={0}
+            tickMargin={8}
+            tick={{ fill: tickColor, fontSize: 11, fontFamily: "monospace" }}
+            axisLine={{ stroke: gridColor }}
+            tickLine={false}
           />
           <YAxis
-            tick={{ fill: "#747A70", fontSize: 12 }}
-            axisLine={{ stroke: "#E3E0D6" }}
+            width={44}
+            tick={{ fill: tickColor, fontSize: 11, fontFamily: "monospace" }}
+            axisLine={false}
+            tickLine={false}
             tickFormatter={(val) => `₹${Math.round(Number(val) / 1000)}k`}
           />
+          <ReferenceLine y={0} stroke={tickColor} strokeOpacity={0.35} />
           <Tooltip
             contentStyle={{
-              backgroundColor: "#FFFEFA",
-              borderColor: "#E3E0D6",
+              backgroundColor: tooltipBg,
+              border: `1px solid ${tooltipBorder}`,
               borderRadius: "10px",
-              fontSize: "12px",
+              color: textColor,
+              fontSize: "11px",
+              fontFamily: "monospace",
             }}
-            formatter={(value) => formatINR(Number(value ?? 0))}
+            formatter={(value, name) => [formatINR(Number(value ?? 0)), String(name)]}
           />
-          <Legend wrapperStyle={{ fontSize: "12px" }} />
-          <Area
+          <Legend wrapperStyle={{ fontSize: "11px", fontFamily: "monospace", paddingTop: "8px" }} />
+          <Line
             type="monotone"
-            dataKey="balance"
-            name="Liquid Balance"
-            stroke="#244B3B"
-            fill="#244B3B"
-            fillOpacity={0.14}
-            strokeWidth={2}
+            dataKey="yourNetWorth"
+            name="Your Net Worth"
+            stroke={mineColor}
+            strokeWidth={2.5}
+            dot={{ r: 4, fill: mineColor, stroke: tooltipBg, strokeWidth: 1.5 }}
+            connectNulls
+            isAnimationActive={false}
           />
-          <Area
-            type="monotone"
-            dataKey="savings"
-            name="Total Savings"
-            stroke="#91A58C"
-            fill="#91A58C"
-            fillOpacity={0.2}
-            strokeWidth={2}
-          />
-          <Area
+          {optimalTimeline && optimalTimeline.length > 0 && (
+            <Line
+              type="monotone"
+              dataKey="optimalNetWorth"
+              name="Optimal Path"
+              stroke={optColor}
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              dot={{ r: 3, fill: optColor }}
+              connectNulls
+              isAnimationActive={false}
+            />
+          )}
+          <Line
             type="monotone"
             dataKey="debt"
-            name="Debt"
-            stroke="#D9915B"
-            fill="#D9915B"
-            fillOpacity={0.15}
-            strokeWidth={2}
+            name="Your Debt"
+            stroke={debtColor}
+            strokeWidth={1.8}
+            strokeDasharray="3 3"
+            dot={{ r: 3, fill: debtColor }}
+            connectNulls
+            isAnimationActive={false}
           />
-        </AreaChart>
+        </LineChart>
       </ResponsiveContainer>
     </div>
   );

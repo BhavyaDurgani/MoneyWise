@@ -6,39 +6,22 @@ interface LogoProps {
 }
 
 export function Logo({ href = "/", size = "md" }: LogoProps) {
-  const iconSize = size === "sm" ? "h-8 w-8" : "h-9 w-9";
-  const textSize = size === "sm" ? "text-lg" : "text-xl";
+  const iconBox = size === "sm" ? "h-7 w-7 rounded-lg" : "h-8 w-8 rounded-[10px]";
+  const textSize = size === "sm" ? "text-xl" : "text-2xl";
 
   return (
     <Link href={href} className="inline-flex items-center gap-2.5 group">
-      <div
-        className={`${iconSize} rounded-lg bg-[#244B3B] flex items-center justify-center text-[#FFFEFA] shadow-xs transition-transform group-hover:scale-[1.03]`}
+      <span
+        className={`${iconBox} flex items-center justify-center bg-[var(--mw-focal)] border border-[var(--mw-focal-border)] shadow-xs transition-transform group-hover:scale-[1.04]`}
       >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M4 17L9.5 11.5L13.5 15.5L20 8"
-            stroke="#FFFEFA"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M15 8H20V13"
-            stroke="#D9915B"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="4" y="12" width="3.5" height="8" rx="1.75" fill="#F0EDE6" opacity="0.55" />
+          <rect x="10.25" y="8" width="3.5" height="12" rx="1.75" fill="#8FA888" />
+          <rect x="16.5" y="4" width="3.5" height="16" rx="1.75" fill="#D4B47A" />
         </svg>
-      </div>
-      <span className={`${textSize} font-editorial font-semibold tracking-tight text-[#252D28]`}>
-        Money<span className="text-[#244B3B]">Wise</span>
+      </span>
+      <span className={`${textSize} font-display text-[var(--mw-text)] leading-none`}>
+        Money<span className="italic text-[var(--mw-growth)]">Wise</span>
       </span>
     </Link>
   );

@@ -3,9 +3,16 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/backend/db";
 import { users } from "@/backend/db/schema";
 import { hashPassword } from "@/backend/auth/password";
+import { checkRateLimit, getClientIp } from "@/backend/auth/rateLimit";
 import { createSession } from "@/backend/auth/session";
 import { isDatabaseConfigured } from "@/backend/env";
 import { registerSchema } from "@/backend/validations/auth";
+
+function isUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { code?: string; cause?: { code?: string } };
+  return err.code === "23505" || err.cause?.code === "23505";
+}
 
 export async function POST(request: Request) {
   try {
@@ -19,7 +26,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
+    const ip = getClientIp(request.headers);
+    const limit = checkRateLimit(`register:${ip}`, 8, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many registration attempts. Please try again later." },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+      );
+    }
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    }
+
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -48,11 +70,7 @@ export async function POST(request: Request) {
 
     const [createdUser] = await db
       .insert(users)
-      .values({
-        name,
-        email,
-        passwordHash,
-      })
+      .values({ name, email, passwordHash })
       .returning({
         id: users.id,
         name: users.name,
@@ -63,6 +81,12 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ user: createdUser }, { status: 201 });
   } catch (error) {
+    if (isUniqueViolation(error)) {
+      return NextResponse.json(
+        { error: "An account with this email already exists." },
+        { status: 409 }
+      );
+    }
     console.error("Registration error:", error);
     return NextResponse.json(
       { error: "Unable to create account right now. Please try again." },

@@ -10,14 +10,20 @@ import {
 
 export { SESSION_COOKIE_NAME, type SafeUser };
 
+function cookieBaseOptions() {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/",
+  };
+}
+
 export async function createSession(userId: number): Promise<string> {
   const { sessionId, signedCookieValue, expiresAt } = await createDbSession(userId);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, signedCookieValue, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
+    ...cookieBaseOptions(),
     expires: expiresAt,
   });
 
@@ -28,7 +34,11 @@ export async function destroySession(): Promise<void> {
   const cookieStore = await cookies();
   const cookieValue = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   await deleteDbSessionByCookie(cookieValue);
-  cookieStore.delete(SESSION_COOKIE_NAME);
+  // Mirror cookie attributes so browsers reliably clear the cookie across paths.
+  cookieStore.set(SESSION_COOKIE_NAME, "", {
+    ...cookieBaseOptions(),
+    maxAge: 0,
+  });
 }
 
 export async function getCurrentUser(): Promise<SafeUser | null> {

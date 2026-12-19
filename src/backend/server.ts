@@ -13,6 +13,7 @@ import {
 } from "./db/schema";
 import { seedStories } from "./db/seed";
 import { hashPassword, verifyPassword } from "./auth/password";
+import { checkRateLimit, getClientIp } from "./auth/rateLimit";
 import {
   SESSION_COOKIE_NAME,
   createDbSession,
@@ -23,6 +24,7 @@ import { isDatabaseConfigured } from "./env";
 import { loginSchema, registerSchema } from "./validations/auth";
 import {
   applyStoryChoice,
+  computeOptimalPath,
   createInitialStoryState,
   getStoryBySlug,
   type StorySimulationState,
@@ -30,6 +32,23 @@ import {
 
 const PORT = Number(process.env.BACKEND_PORT || 4000);
 const ALLOWED_ORIGIN = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+const MAX_BODY_BYTES = 64 * 1024;
+const DUMMY_PASSWORD_HASH =
+  "$2b$12$C6UzMDM.H6dfI/f/IKcEeO2M1a4R5t0tC0fW4f6b2x7Q1s9V3r8Km";
+
+class PayloadError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { code?: string; cause?: { code?: string } };
+  return err.code === "23505" || err.cause?.code === "23505";
+}
 
 const startSchema = z.object({
   slug: z.string().min(1),
@@ -50,8 +69,13 @@ function parseCookies(req: IncomingMessage): Record<string, string> {
     const idx = part.indexOf("=");
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
-    const val = decodeURIComponent(part.slice(idx + 1).trim());
-    if (key) out[key] = val;
+    const rawVal = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(rawVal);
+    } catch {
+      out[key] = rawVal;
+    }
   }
   return out;
 }
@@ -79,6 +103,9 @@ function setCors(res: ServerResponse) {
   res.setHeader("Access-Control-Allow-Credentials", "true");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
 }
 
 function sendJson(res: ServerResponse, status: number, data: unknown) {
@@ -90,12 +117,22 @@ function sendJson(res: ServerResponse, status: number, data: unknown) {
 
 async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
+  let total = 0;
   for await (const chunk of req) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    total += buf.length;
+    if (total > MAX_BODY_BYTES) {
+      throw new PayloadError("Request body too large.", 413);
+    }
+    chunks.push(buf);
   }
   const raw = Buffer.concat(chunks).toString("utf8");
   if (!raw) return {};
-  return JSON.parse(raw);
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new PayloadError("Invalid JSON payload.", 400);
+  }
 }
 
 async function handleRequest(req: IncomingMessage, res: ServerResponse) {
@@ -141,6 +178,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       });
       return;
     }
+    const ip = getClientIp(req.headers);
+    const limit = checkRateLimit(`register:${ip}`, 8, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      res.setHeader("Retry-After", String(limit.retryAfterSec));
+      sendJson(res, 429, { error: "Too many registration attempts. Please try again later." });
+      return;
+    }
+
     const body = await readJsonBody(req);
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
@@ -165,10 +210,20 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
 
     const passwordHash = await hashPassword(password);
-    const [createdUser] = await db
-      .insert(users)
-      .values({ name, email, passwordHash })
-      .returning({ id: users.id, name: users.name, email: users.email });
+    let createdUser: { id: number; name: string; email: string };
+    try {
+      const [inserted] = await db
+        .insert(users)
+        .values({ name, email, passwordHash })
+        .returning({ id: users.id, name: users.name, email: users.email });
+      createdUser = inserted;
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        sendJson(res, 409, { error: "An account with this email already exists." });
+        return;
+      }
+      throw error;
+    }
 
     const { signedCookieValue, expiresAt } = await createDbSession(createdUser.id);
     res.setHeader(
@@ -187,6 +242,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       });
       return;
     }
+    const ip = getClientIp(req.headers);
+    const limit = checkRateLimit(`login:${ip}`, 12, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      res.setHeader("Retry-After", String(limit.retryAfterSec));
+      sendJson(res, 429, { error: "Too many login attempts. Please wait and try again." });
+      return;
+    }
+
     const body = await readJsonBody(req);
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
@@ -200,7 +263,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     const db = getDb();
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
-    if (!user || !(await verifyPassword(password, user.passwordHash))) {
+    const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+    if (!user || !valid) {
       sendJson(res, 401, { error: "Invalid email or password." });
       return;
     }
@@ -417,6 +481,34 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     const isCompleted = resolution.nextNodeId === null;
 
     const result = await db.transaction(async (tx) => {
+      const [updatedSession] = await tx
+        .update(gameplaySessions)
+        .set({
+          currentBalance: nextState.balance,
+          totalSavings: nextState.savings,
+          totalInterest: nextState.interest,
+          totalDebt: nextState.debt,
+          score: nextState.score,
+          currentNodeId: resolution.nextNodeId ?? "completed",
+          stepIndex: stepNumber,
+          stateSnapshot: nextState as unknown as Record<string, unknown>,
+          status: isCompleted ? "completed" : "in_progress",
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(gameplaySessions.id, session.id),
+            eq(gameplaySessions.userId, user.id),
+            eq(gameplaySessions.status, "in_progress"),
+            eq(gameplaySessions.currentNodeId, nodeId)
+          )
+        )
+        .returning();
+
+      if (!updatedSession) {
+        return null;
+      }
+
       const [insertedDecision] = await tx
         .insert(decisions)
         .values({
@@ -438,23 +530,6 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
             betterAlternative: resolution.betterAlternative ?? null,
           },
         })
-        .returning();
-
-      const [updatedSession] = await tx
-        .update(gameplaySessions)
-        .set({
-          currentBalance: nextState.balance,
-          totalSavings: nextState.savings,
-          totalInterest: nextState.interest,
-          totalDebt: nextState.debt,
-          score: nextState.score,
-          currentNodeId: resolution.nextNodeId ?? "completed",
-          stepIndex: stepNumber,
-          stateSnapshot: nextState as unknown as Record<string, unknown>,
-          status: isCompleted ? "completed" : "in_progress",
-          updatedAt: new Date(),
-        })
-        .where(eq(gameplaySessions.id, session.id))
         .returning();
 
       await tx
@@ -479,6 +554,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
           .orderBy(decisions.stepNumber);
 
         const endingSummary = storyDef.buildEndingReport(nextState, allDecisions.length);
+        const optimal = computeOptimalPath(storyDef);
         const mistakes = allDecisions
           .filter((d) => Boolean((d.impactBreakdown as Record<string, unknown>)?.isMistake))
           .map((d) => ({
@@ -502,6 +578,20 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
               keyTakeaway: endingSummary.keyTakeaway,
               mistakes,
               timeline: nextState.timeline,
+              ledger: nextState.ledger,
+              totals: {
+                interestEarned: nextState.totalInterestEarned,
+                interestPaid: nextState.totalInterestPaid,
+                penaltiesPaid: nextState.totalPenaltiesPaid,
+                inflationLoss: nextState.totalInflationLoss,
+                netWorth: nextState.balance + nextState.savings - nextState.debt,
+              },
+              optimal: {
+                score: optimal.score,
+                netWorth: optimal.netWorth,
+                timeline: optimal.state.timeline,
+                path: optimal.path,
+              },
               decisionsCount: allDecisions.length,
             },
           })
@@ -510,6 +600,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
 
       return { insertedDecision, updatedSession };
     });
+
+    if (!result) {
+      sendJson(res, 409, { error: "Decision already recorded for this story step." });
+      return;
+    }
 
     sendJson(res, 200, {
       session: result.updatedSession,
@@ -525,6 +620,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
 
 const server = http.createServer((req, res) => {
   handleRequest(req, res).catch((err) => {
+    if (err instanceof PayloadError) {
+      if (!res.headersSent) sendJson(res, err.status, { error: err.message });
+      return;
+    }
     console.error("[MoneyWise Backend] Unhandled error:", err);
     if (!res.headersSent) {
       sendJson(res, 500, { error: "Internal server error" });

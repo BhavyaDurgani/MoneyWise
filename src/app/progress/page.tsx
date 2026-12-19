@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
-import { Award, CheckCircle2, History, Sparkles, TrendingUp } from "lucide-react";
 import { AppShell } from "@/frontend/components/layout/AppShell";
 import { ProgressCharts } from "@/frontend/components/progress/ProgressCharts";
 import { getDb } from "@/backend/db";
@@ -13,7 +12,7 @@ export default async function ProgressPage() {
   const user = await requireAuth();
   const db = getDb();
 
-  const completedSessions = await db
+  const allSessions = await db
     .select({
       session: gameplaySessions,
       storyTitle: stories.title,
@@ -40,234 +39,178 @@ export default async function ProgressPage() {
       storySlug: stories.slug,
     })
     .from(decisions)
-    .innerJoin(
-      gameplaySessions,
-      eq(decisions.gameplaySessionId, gameplaySessions.id)
-    )
+    .innerJoin(gameplaySessions, eq(decisions.gameplaySessionId, gameplaySessions.id))
     .innerJoin(stories, eq(gameplaySessions.storyId, stories.id))
     .where(eq(gameplaySessions.userId, user.id))
     .orderBy(desc(decisions.createdAt))
-    .limit(25);
+    .limit(30);
 
-  const completedOnly = completedSessions.filter(
-    (s) => s.session.status === "completed"
-  );
+  const completedOnly = allSessions.filter((s) => s.session.status === "completed");
   const completedSlugs = new Set(
-    progressRows
-      .filter((p) => p.progress.status === "completed")
-      .map((p) => p.storySlug)
+    progressRows.filter((p) => p.progress.status === "completed").map((p) => p.storySlug)
   );
-
-  const learningPoints = completedOnly.reduce(
-    (sum, s) => sum + s.session.score,
-    0
-  );
-  const awarenessScore =
-    completedOnly.length > 0
-      ? Math.round(learningPoints / completedOnly.length)
-      : 0;
 
   const storyBestScores = ALL_STORIES.map((story) => {
     const runs = completedOnly.filter((s) => s.storySlug === story.meta.slug);
-    const bestScore =
-      runs.length > 0 ? Math.max(...runs.map((r) => r.session.score)) : 0;
+    const bestScore = runs.length > 0 ? Math.max(...runs.map((r) => r.session.score)) : 0;
     return {
       slug: story.meta.slug,
-      name: story.meta.title,
-      shortName: story.meta.title.replace("The ", ""),
+      chapter: story.meta.chapterCode,
       score: bestScore,
       attempts: runs.length,
-      completed: completedSlugs.has(story.meta.slug),
     };
   });
 
+  const attemptedChapters = storyBestScores.filter((s) => s.attempts > 0);
+  const bestScoreTotal = attemptedChapters.reduce((sum, s) => sum + s.score, 0);
+  const awarenessScore =
+    attemptedChapters.length > 0 ? Math.round(bestScoreTotal / attemptedChapters.length) : 0;
+
   const milestones = [
-    {
-      title: "First Simulation Completed",
-      desc: "Complete at least 1 financial story",
-      unlocked: completedSlugs.size >= 1,
-    },
-    {
-      title: "Debt-Free Finisher",
-      desc: "Finish a story with ₹0 accumulated debt",
-      unlocked: completedOnly.some((s) => s.session.totalDebt === 0),
-    },
-    {
-      title: "High Awareness (80+)",
-      desc: "Score 80 or above in any simulation",
-      unlocked: completedOnly.some((s) => s.session.score >= 80),
-    },
-    {
-      title: "Full Curriculum Complete",
-      desc: "Complete all 4 MoneyWise financial stories",
-      unlocked: completedSlugs.size === ALL_STORIES.length,
-    },
+    { code: "01", title: "First Simulation", desc: "Complete at least 1 chapter", unlocked: completedSlugs.size >= 1 },
+    { code: "02", title: "Debt-Free Close", desc: "Finish any story with ₹0 debt", unlocked: completedOnly.some((s) => s.session.totalDebt === 0) },
+    { code: "03", title: "Resilience 80+", desc: "Score 80 or above in any run", unlocked: completedOnly.some((s) => s.session.score >= 80) },
+    { code: "04", title: "Full Curriculum", desc: "Complete all 4 FIN02 chapters", unlocked: completedSlugs.size === ALL_STORIES.length },
   ];
 
   return (
-    <AppShell userName={user.name} userEmail={user.email}>
-      <div className="space-y-8">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#244B3B]">
-            My Progress
+    <AppShell
+      userName={user.name}
+      userEmail={user.email}
+      completedChapters={completedSlugs.size}
+    >
+      <div className="space-y-6">
+        <div className="border-b border-[var(--mw-border-strong)] pb-5">
+          <p className="text-[10px] font-mono-num uppercase tracking-[0.16em] text-[var(--mw-pulse-text)] font-semibold">
+            Analytics &amp; Decision Log
           </p>
-          <h1 className="mt-1 font-editorial text-3xl font-semibold text-[#252D28]">
-            Learning Analytics &amp; Decision History
+          <h1 className="mt-1 font-display text-4xl sm:text-5xl text-[var(--mw-text)]">
+            Progress &amp; Milestones
           </h1>
-          <p className="mt-1 text-sm text-[#747A70]">
-            Track your real gameplay performance across all four simulations.
+          <p className="mt-1.5 text-sm text-[var(--mw-muted)]">
+            Averages use your best score per chapter so exploring bad branches never penalizes your standing.
           </p>
         </div>
 
-        {/* Summary Stats */}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border border-[#E3E0D6] bg-[#FFFEFA] p-5">
-            <div className="flex items-center justify-between text-[#747A70]">
-              <span className="text-xs font-medium">Stories Completed</span>
-              <CheckCircle2 className="h-4 w-4 text-[#244B3B]" />
-            </div>
-            <p className="mt-2 font-editorial text-2xl font-semibold text-[#252D28]">
+        {/* Open Hairline Summary KPI Strip */}
+        <div className="grid gap-0 sm:grid-cols-3 border-t border-b border-[var(--mw-border-strong)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--mw-border)]">
+          <div className="py-5 sm:pr-6">
+            <p className="text-[10px] font-mono-num uppercase tracking-[0.14em] text-[var(--mw-muted)]">
+              Chapters Done
+            </p>
+            <p className="mt-1.5 font-mono-num text-3xl sm:text-4xl font-normal text-[var(--mw-text)]">
               {completedSlugs.size} / {ALL_STORIES.length}
             </p>
           </div>
-
-          <div className="rounded-xl border border-[#E3E0D6] bg-[#FFFEFA] p-5">
-            <div className="flex items-center justify-between text-[#747A70]">
-              <span className="text-xs font-medium">Total Learning Points</span>
-              <Sparkles className="h-4 w-4 text-[#D9915B]" />
-            </div>
-            <p className="mt-2 font-editorial text-2xl font-semibold text-[#244B3B]">
-              {learningPoints}
+          <div className="py-5 sm:px-6">
+            <p className="text-[10px] font-mono-num uppercase tracking-[0.14em] text-[var(--mw-muted)]">
+              Best Score Total
+            </p>
+            <p className="mt-1.5 font-mono-num text-3xl sm:text-4xl font-normal text-[var(--mw-growth)]">
+              {bestScoreTotal} / {ALL_STORIES.length * 100}
             </p>
           </div>
-
-          <div className="rounded-xl border border-[#E3E0D6] bg-[#FFFEFA] p-5">
-            <div className="flex items-center justify-between text-[#747A70]">
-              <span className="text-xs font-medium">Financial Awareness Score</span>
-              <TrendingUp className="h-4 w-4 text-[#244B3B]" />
-            </div>
-            <p className="mt-2 font-editorial text-2xl font-semibold text-[#252D28]">
+          <div className="py-5 sm:pl-6">
+            <p className="text-[10px] font-mono-num uppercase tracking-[0.14em] text-[var(--mw-muted)]">
+              Average Best
+            </p>
+            <p className="mt-1.5 font-mono-num text-3xl sm:text-4xl font-normal text-[var(--mw-pulse-text)]">
               {awarenessScore} / 100
             </p>
           </div>
         </div>
 
-        {/* Story-wise Performance & Chart */}
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7 rounded-2xl border border-[#E3E0D6] bg-[#FFFEFA] p-6">
-            <h2 className="font-editorial text-lg font-semibold text-[#252D28]">
-              Story-Wise Best Scores
-            </h2>
+        {/* Chart + Embossed Milestone Tokens */}
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-7 rounded-[24px] border border-[var(--mw-border)] bg-[var(--mw-card)] p-6">
+            <div className="flex justify-between items-baseline mb-4">
+              <h2 className="font-display text-2xl">Best Score by Chapter</h2>
+              <span className="text-[10px] font-mono-num text-[var(--mw-caution)]">Dashed = 80 target</span>
+            </div>
             {completedOnly.length > 0 ? (
-              <div className="mt-4">
-                <ProgressCharts
-                  data={storyBestScores.map((s) => ({
-                    name: s.shortName,
-                    score: s.score,
-                  }))}
-                />
-              </div>
+              <ProgressCharts data={storyBestScores.map((s) => ({ name: s.chapter, score: s.score }))} />
             ) : (
-              <div className="mt-4 rounded-xl border border-dashed border-[#E3E0D6] bg-[#F5F3EC]/50 p-8 text-center">
-                <p className="text-sm text-[#747A70]">
-                  Complete a story to see your performance chart here.
-                </p>
+              <div className="rounded-2xl border border-dashed border-[var(--mw-border-strong)] p-10 text-center">
+                <p className="text-sm text-[var(--mw-muted)]">Complete a story to plot your best scores.</p>
                 <Link
                   href="/stories"
-                  className="mt-3 inline-block rounded-lg bg-[#244B3B] px-4 py-2 text-xs font-semibold text-[#FFFEFA]"
+                  className="mt-4 inline-block rounded-full bg-[var(--mw-cta-bg)] px-5 py-2 text-xs font-semibold text-[var(--mw-cta-ink)]"
                 >
-                  Start a Story
+                  Open Story Index
                 </Link>
               </div>
             )}
           </div>
 
-          {/* Milestones */}
-          <div className="lg:col-span-5 rounded-2xl border border-[#E3E0D6] bg-[#FFFEFA] p-6">
-            <h2 className="font-editorial text-lg font-semibold text-[#252D28] flex items-center gap-2">
-              <Award className="h-5 w-5 text-[#D9915B]" />
-              Learning Milestones
-            </h2>
-            <div className="mt-4 space-y-3">
-              {milestones.map((m) => (
-                <div
-                  key={m.title}
-                  className={`rounded-xl border p-3.5 ${
+          <div className="lg:col-span-5 grid grid-cols-2 gap-3 content-start">
+            {milestones.map((m) => (
+              <div
+                key={m.code}
+                className={`rounded-2xl border p-4 transition-all ${
+                  m.unlocked
+                    ? "border-[var(--mw-focal-border)] bg-[var(--mw-focal)] text-[var(--mw-focal-text)]"
+                    : "border-[var(--mw-border)] bg-[var(--mw-card)] text-[var(--mw-muted)] opacity-60"
+                }`}
+              >
+                <span
+                  className={`inline-flex rounded-full px-2 py-0.5 text-[9px] font-mono-num uppercase ${
                     m.unlocked
-                      ? "border-[#244B3B]/40 bg-[#244B3B]/5"
-                      : "border-[#E3E0D6] bg-[#F5F3EC]/50 opacity-70"
+                      ? "bg-[var(--mw-pulse)] text-[var(--mw-pulse-ink)] font-semibold"
+                      : "bg-[var(--mw-card-elevated)] border border-[var(--mw-border)]"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-[#252D28]">
-                      {m.title}
-                    </p>
-                    <span
-                      className={`text-[11px] font-semibold ${
-                        m.unlocked ? "text-[#244B3B]" : "text-[#747A70]"
-                      }`}
-                    >
-                      {m.unlocked ? "Unlocked" : "Locked"}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-[#747A70]">{m.desc}</p>
-                </div>
-              ))}
-            </div>
+                  {m.unlocked ? "Unlocked" : `Lock ${m.code}`}
+                </span>
+                <p className="mt-3 text-sm font-semibold">{m.title}</p>
+                <p
+                  className={`mt-1 text-[11px] leading-relaxed ${
+                    m.unlocked ? "text-[var(--mw-focal-muted)]" : "text-[var(--mw-muted)]"
+                  }`}
+                >
+                  {m.desc}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* Decision History */}
-        <section
-          id="history"
-          className="rounded-2xl border border-[#E3E0D6] bg-[#FFFEFA] p-6"
-        >
-          <div className="flex items-center gap-2">
-            <History className="h-5 w-5 text-[#244B3B]" />
-            <h2 className="font-editorial text-lg font-semibold text-[#252D28]">
-              Decision History
-            </h2>
-          </div>
-
+        {/* Full History */}
+        <section id="history" className="scroll-mt-20 border-t border-[var(--mw-border-strong)] pt-6">
+          <h2 className="font-display text-2xl pb-3 border-b border-[var(--mw-border)]">
+            Immutable Decision History
+          </h2>
           {decisionHistory.length > 0 ? (
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-2 overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#E3E0D6] text-[#747A70]">
-                    <th className="py-2.5 pr-4 font-medium">Story</th>
-                    <th className="py-2.5 pr-4 font-medium">Decision</th>
-                    <th className="py-2.5 pr-4 font-medium">Impact</th>
-                    <th className="py-2.5 pr-4 font-medium">Balance</th>
-                    <th className="py-2.5 font-medium">Date</th>
+                  <tr className="border-b border-[var(--mw-border)] text-[10px] font-mono-num uppercase tracking-wider text-[var(--mw-muted)]">
+                    <th className="py-3 pr-4 font-medium">Chapter</th>
+                    <th className="py-3 pr-4 font-medium">Decision</th>
+                    <th className="py-3 pr-4 font-medium text-right">Wallet Δ</th>
+                    <th className="py-3 pr-4 font-medium text-right">Closing</th>
+                    <th className="py-3 font-medium text-right">Date</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E3E0D6]">
+                <tbody className="divide-y divide-[var(--mw-border)]">
                   {decisionHistory.map(({ decision, storyTitle, storySlug }) => (
-                    <tr key={decision.id}>
-                      <td className="py-3 pr-4 font-medium text-[#244B3B]">
-                        <Link
-                          href={`/stories/${storySlug}`}
-                          className="hover:underline"
-                        >
+                    <tr key={decision.id} className="hover:bg-[var(--mw-card-elevated)]/60">
+                      <td className="py-3 pr-4 font-medium text-[var(--mw-growth)] whitespace-nowrap">
+                        <Link href={`/stories/${storySlug}`} className="hover:underline">
                           {storyTitle}
                         </Link>
                       </td>
-                      <td className="py-3 pr-4 text-[#252D28]">
-                        {decision.decisionLabel}
-                      </td>
+                      <td className="py-3 pr-4 text-[var(--mw-text)]">{decision.decisionLabel}</td>
                       <td
-                        className={`py-3 pr-4 font-semibold ${
-                          decision.financialImpact >= 0
-                            ? "text-[#244B3B]"
-                            : "text-[#b85d28]"
+                        className={`py-3 pr-4 font-mono-num font-semibold text-right whitespace-nowrap ${
+                          decision.financialImpact >= 0 ? "text-[var(--mw-growth)]" : "text-[var(--mw-risk)]"
                         }`}
                       >
                         {formatSignedINR(decision.financialImpact)}
                       </td>
-                      <td className="py-3 pr-4 text-[#252D28]">
+                      <td className="py-3 pr-4 font-mono-num text-[var(--mw-text)] text-right whitespace-nowrap">
                         {formatINR(decision.resultingBalance)}
                       </td>
-                      <td className="py-3 text-[#747A70]">
+                      <td className="py-3 font-mono-num text-[11px] text-[var(--mw-muted)] text-right whitespace-nowrap">
                         {formatDate(decision.createdAt)}
                       </td>
                     </tr>
@@ -276,8 +219,8 @@ export default async function ProgressPage() {
               </table>
             </div>
           ) : (
-            <p className="mt-4 text-sm text-[#747A70]">
-              No decisions recorded yet. Start any story to build your history.
+            <p className="py-8 text-center text-sm text-[var(--mw-muted)]">
+              No decisions recorded yet. Start any chapter to build your history.
             </p>
           )}
         </section>

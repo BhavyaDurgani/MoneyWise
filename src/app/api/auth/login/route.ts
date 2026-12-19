@@ -3,9 +3,14 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/backend/db";
 import { users } from "@/backend/db/schema";
 import { verifyPassword } from "@/backend/auth/password";
+import { checkRateLimit, getClientIp } from "@/backend/auth/rateLimit";
 import { createSession } from "@/backend/auth/session";
 import { isDatabaseConfigured } from "@/backend/env";
 import { loginSchema } from "@/backend/validations/auth";
+
+// Precomputed cost-12 bcrypt hash used to equalize response timing for unknown emails.
+const DUMMY_PASSWORD_HASH =
+  "$2b$12$C6UzMDM.H6dfI/f/IKcEeO2M1a4R5t0tC0fW4f6b2x7Q1s9V3r8Km";
 
 export async function POST(request: Request) {
   try {
@@ -19,7 +24,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
+    const ip = getClientIp(request.headers);
+    const limit = checkRateLimit(`login:${ip}`, 12, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "Too many login attempts. Please wait and try again." },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+      );
+    }
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    }
+
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -37,15 +57,10 @@ export async function POST(request: Request) {
       .where(eq(users.email, email))
       .limit(1);
 
-    if (!user) {
-      return NextResponse.json(
-        { error: "Invalid email or password." },
-        { status: 401 }
-      );
-    }
+    const hashToCompare = user?.passwordHash ?? DUMMY_PASSWORD_HASH;
+    const valid = await verifyPassword(password, hashToCompare);
 
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
+    if (!user || !valid) {
       return NextResponse.json(
         { error: "Invalid email or password." },
         { status: 401 }

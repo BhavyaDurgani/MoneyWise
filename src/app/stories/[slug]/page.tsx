@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { AppShell } from "@/frontend/components/layout/AppShell";
-import {
-  StoryGameplayClient,
-  type SerializableStory,
-} from "@/frontend/components/stories/StoryGameplayClient";
-import { requireAuth } from "@/backend/auth/session";
+import { Navbar } from "@/frontend/components/layout/Navbar";
+import { Footer } from "@/frontend/components/layout/Footer";
+import { StoryGameplayClient } from "@/frontend/components/stories/StoryGameplayClient";
+import { getCurrentUser } from "@/backend/auth/session";
+import { isDatabaseConfigured } from "@/backend/env";
 import { getStoryBySlug } from "@/backend/stories";
 
 export default async function StoryGameplayPage({
@@ -12,43 +12,29 @@ export default async function StoryGameplayPage({
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  const user = await requireAuth();
   const { slug } = await params;
-
   const story = getStoryBySlug(slug);
   if (!story) {
     notFound();
   }
 
-  const serializableStory: SerializableStory = {
-    meta: story.meta,
-    startNodeId: story.startNodeId,
-    totalSteps: story.totalSteps,
-    nodes: Object.fromEntries(
-      Object.entries(story.nodes).map(([id, node]) => [
-        id,
-        {
-          id: node.id,
-          stepNumber: node.stepNumber,
-          title: node.title,
-          timeframe: node.timeframe,
-          situation: node.situation,
-          prompt: node.prompt,
-          assumptionsHighlight: node.assumptionsHighlight,
-          choices: node.choices.map((c) => ({
-            key: c.key,
-            label: c.label,
-            summary: c.summary,
-            tag: c.tag,
-          })),
-        },
-      ])
-    ),
-  };
+  const user = isDatabaseConfigured() ? await getCurrentUser() : null;
+
+  if (user) {
+    return (
+      <AppShell userName={user.name} userEmail={user.email}>
+        <StoryGameplayClient slug={slug} mode="auth" />
+      </AppShell>
+    );
+  }
 
   return (
-    <AppShell userName={user.name} userEmail={user.email}>
-      <StoryGameplayClient story={serializableStory} />
-    </AppShell>
+    <div className="min-h-screen flex flex-col bg-transparent">
+      <Navbar isAuthenticated={false} />
+      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 mw-edge-frame">
+        <StoryGameplayClient slug={slug} mode="guest" />
+      </main>
+      <Footer />
+    </div>
   );
 }

@@ -13,6 +13,7 @@ import { getCurrentUser } from "@/backend/auth/session";
 import { isDatabaseConfigured } from "@/backend/env";
 import {
   applyStoryChoice,
+  computeOptimalPath,
   getStoryBySlug,
   type StorySimulationState,
 } from "@/backend/stories";
@@ -37,7 +38,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
 
-    const body = await request.json();
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    }
     const parsed = decideSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid decision payload" }, { status: 400 });
@@ -96,6 +102,35 @@ export async function POST(request: Request) {
     const isCompleted = resolution.nextNodeId === null;
 
     const result = await db.transaction(async (tx) => {
+      // Atomic conditional update guards against concurrent double-submissions for the same node.
+      const [updatedSession] = await tx
+        .update(gameplaySessions)
+        .set({
+          currentBalance: nextState.balance,
+          totalSavings: nextState.savings,
+          totalInterest: nextState.interest,
+          totalDebt: nextState.debt,
+          score: nextState.score,
+          currentNodeId: resolution.nextNodeId ?? "completed",
+          stepIndex: stepNumber,
+          stateSnapshot: nextState as unknown as Record<string, unknown>,
+          status: isCompleted ? "completed" : "in_progress",
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(gameplaySessions.id, session.id),
+            eq(gameplaySessions.userId, user.id),
+            eq(gameplaySessions.status, "in_progress"),
+            eq(gameplaySessions.currentNodeId, nodeId)
+          )
+        )
+        .returning();
+
+      if (!updatedSession) {
+        return null;
+      }
+
       const [insertedDecision] = await tx
         .insert(decisions)
         .values({
@@ -117,23 +152,6 @@ export async function POST(request: Request) {
             betterAlternative: resolution.betterAlternative ?? null,
           },
         })
-        .returning();
-
-      const [updatedSession] = await tx
-        .update(gameplaySessions)
-        .set({
-          currentBalance: nextState.balance,
-          totalSavings: nextState.savings,
-          totalInterest: nextState.interest,
-          totalDebt: nextState.debt,
-          score: nextState.score,
-          currentNodeId: resolution.nextNodeId ?? "completed",
-          stepIndex: stepNumber,
-          stateSnapshot: nextState as unknown as Record<string, unknown>,
-          status: isCompleted ? "completed" : "in_progress",
-          updatedAt: new Date(),
-        })
-        .where(eq(gameplaySessions.id, session.id))
         .returning();
 
       await tx
@@ -158,6 +176,7 @@ export async function POST(request: Request) {
           .orderBy(decisions.stepNumber);
 
         const endingSummary = storyDef.buildEndingReport(nextState, allDecisions.length);
+        const optimal = computeOptimalPath(storyDef);
 
         const mistakes = allDecisions
           .filter((d) => Boolean((d.impactBreakdown as Record<string, unknown>)?.isMistake))
@@ -182,6 +201,20 @@ export async function POST(request: Request) {
               keyTakeaway: endingSummary.keyTakeaway,
               mistakes,
               timeline: nextState.timeline,
+              ledger: nextState.ledger,
+              totals: {
+                interestEarned: nextState.totalInterestEarned,
+                interestPaid: nextState.totalInterestPaid,
+                penaltiesPaid: nextState.totalPenaltiesPaid,
+                inflationLoss: nextState.totalInflationLoss,
+                netWorth: nextState.balance + nextState.savings - nextState.debt,
+              },
+              optimal: {
+                score: optimal.score,
+                netWorth: optimal.netWorth,
+                timeline: optimal.state.timeline,
+                path: optimal.path,
+              },
               decisionsCount: allDecisions.length,
             },
           })
@@ -190,6 +223,13 @@ export async function POST(request: Request) {
 
       return { insertedDecision, updatedSession };
     });
+
+    if (!result) {
+      return NextResponse.json(
+        { error: "Decision already recorded for this story step." },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({
       session: result.updatedSession,
